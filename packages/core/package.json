@@ -1,6 +1,6 @@
 {
   "name": "@voyager-fm/linescreen-core",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Linescreen GPU raster-filter engine (WebGL2/regl) with filter params, edit history, and preset store",
   "author": "voyager-fm",
   "type": "module",

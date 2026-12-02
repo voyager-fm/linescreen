@@ -20,7 +20,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "node --check test/browser/cross-browser.spec.js && node --check test/browser/fixtures.js && node --check test/browser/raster-filter.spec.js && node --check test/package/entry.test.js && node --check playwright.config.js && npx tsc --noEmit",
+    "check": "node --check test/browser/cross-browser.spec.js && node --check test/browser/fixtures.js && node --check test/browser/raster-filter.spec.js && node --check test/browser/core-source-update.spec.js && node --check test/package/entry.test.js && node --check playwright.config.js && npx tsc --noEmit",
     "lint:ci": "for f in .github/workflows/*.yml; do js-yaml \"$f\" > /dev/null; done",
     "test:unit": "node --test packages/core/test/*.test.ts test/package/*.test.js",
     "test:browser": "playwright test && node test/browser/compare-browser-results.mjs",
