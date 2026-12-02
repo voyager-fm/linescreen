@@ -138,6 +138,7 @@ export interface GpuFilterRenderer {
   readonly capabilities: Readonly<GpuCapabilities>;
   setSource(input: GpuFilterSourceInput): { width: number; height: number };
   replaceSource(input: GpuFilterSourceInput): { width: number; height: number };
+  updateSourceCanvas(canvas: HTMLCanvasElement): { width: number; height: number };
   requestPreview(params?: Record<string, unknown>, renderOptions?: { immediate?: boolean }): Promise<boolean>;
   renderPreview(params?: Record<string, unknown>, renderOptions?: { immediate?: boolean }): Promise<boolean>;
   resizePreview(targetWidth: number, targetHeight: number, params?: Record<string, unknown>): boolean;
@@ -555,14 +556,38 @@ export function createGpuFilter(options: GpuFilterOptions): GpuFilterRenderer {
     return { width: pvW, height: pvH };
   }
 
+  /**
+   * Copies a canvas into the current source texture in place, GPU to GPU. The canvas must have the
+   * current source dimensions and top-left content; use setSource() for a new size. The source
+   * texture, preview bundle and canvas size are reused, and no pixels are read back to the CPU, so
+   * animated callers avoid per-frame allocation, framebuffer checks and synchronous readback.
+   * Context restoration rebuilds from the pixels of the last setSource(); callers that animate
+   * should draw a fresh frame after `onContextRestored`.
+   */
+  function updateSourceCanvas(sourceCanvas: HTMLCanvasElement): { width: number; height: number } {
+    assertAvailable();
+    if (!source?.texture || !source.preview) throw new TypeError('updateSourceCanvas requires a source set by setSource');
+    if (sourceCanvas?.width !== source.width || sourceCanvas.height !== source.height) throw new TypeError('source canvas must match the current source dimensions');
+    cancelPending();
+    try {
+      source.texture.subimage({ data: sourceCanvas, flipY: false, premultiplyAlpha: false, colorSpace: 'none' });
+    } catch (cause) {
+      throw error('allocation-failed', cause);
+    }
+    source.preview.tileSumDirty = true;
+    generation += 1;
+    return { width: source.previewWidth, height: source.previewHeight };
+  }
+
   function renderNow(params?: Record<string, unknown>): boolean {
     assertAvailable();
     if (!source?.preview || !source.texture) return false;
     const normalized = normalizeFilterParams(params);
     const token = generation;
     // Ensure canvas dimensions match the preview bundle (may have been resized by resizePreview or export).
-    canvas.width = source.preview.width;
-    canvas.height = source.preview.height;
+    // Assign only on change: resetting an unchanged size is redundant work on every animated frame.
+    if (canvas.width !== source.preview.width) canvas.width = source.preview.width;
+    if (canvas.height !== source.preview.height) canvas.height = source.preview.height;
     updateBundleGeometry(source.preview, normalized);
     draw(source.preview, source.texture, normalized);
     if (!isCurrent(token)) return false;
@@ -716,7 +741,7 @@ export function createGpuFilter(options: GpuFilterOptions): GpuFilterRenderer {
 
   try { initialize(); } catch (cause) { throw error('webgl2-unavailable', cause); }
   canvas.addEventListener('webglcontextlost', onLost, false); canvas.addEventListener('webglcontextrestored', onRestored, false);
-  return Object.freeze({ get capabilities() { return requireCapabilities(); }, setSource, replaceSource: setSource, requestPreview, renderPreview: requestPreview, resizePreview, exportRgba, cancelExport, destroySource, setDisplay, destroy(): void {
+  return Object.freeze({ get capabilities() { return requireCapabilities(); }, setSource, replaceSource: setSource, updateSourceCanvas, requestPreview, renderPreview: requestPreview, resizePreview, exportRgba, cancelExport, destroySource, setDisplay, destroy(): void {
     if (destroyed) return; destroyed = true; generation += 1; cancelPending(); canvas.removeEventListener('webglcontextlost', onLost, false); canvas.removeEventListener('webglcontextrestored', onRestored, false); destroy(source?.texture); destroyBundle(source?.preview); source = null; destroyCommands(); destroy(regl); regl = null;
   } });
 }
